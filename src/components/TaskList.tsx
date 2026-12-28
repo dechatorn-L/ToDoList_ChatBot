@@ -1,65 +1,111 @@
+import React, { useState } from 'react';
+import { useLanguage } from '../i18n/LanguageContext';
 import { Task } from '../types/task';
-import { TaskItem } from './TaskItem';
+import { groupTasks, TaskGroup } from '../utils/groupTasks';
+import { Icon } from './Icon';
+import { TaskFilter } from './TaskFilterBar';
+import { TaskItem, TaskUpdates } from './TaskItem';
 
 interface TaskListProps {
   tasks: Task[];
+  filter: TaskFilter;
   onToggle: (id: string) => void;
   onDelete: (id: string) => void;
-  onEdit: (id: string, updates: Partial<Pick<Task, 'title' | 'priority' | 'dueDate'>>) => void;
+  onEdit: (id: string, updates: TaskUpdates) => void;
   onClearCompleted: () => void;
 }
 
 export const TaskList: React.FC<TaskListProps> = ({
   tasks,
+  filter,
   onToggle,
   onDelete,
   onEdit,
   onClearCompleted,
 }) => {
-  const completedCount = tasks.filter((t) => t.completed).length;
+  const { t } = useLanguage();
+  const [showCompleted, setShowCompleted] = useState(false);
 
-  if (tasks.length === 0) {
+  const groups = groupTasks(tasks).filter(({ id }) =>
+    filter === 'all' ? true : filter === 'completed' ? id === 'completed' : id !== 'completed'
+  );
+
+  if (groups.length === 0) {
     return (
-      <div className="rounded-xl border border-dashed border-zinc-200 bg-white/50 p-8 text-center">
-        <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-zinc-100 text-zinc-400">
-          <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h3.75M9 15h3.75M9 18h3.75m3 .75H18a2.25 2.25 0 0 0 2.25-2.25V6.108c0-1.135-.845-2.098-1.976-2.192a48.424 48.424 0 0 0-1.123-.08m-5.801 0c-.065.21-.1.433-.1.664 0 .414.336.75.75.75h4.5a.75.75 0 0 0 .75-.75 2.25 2.25 0 0 0-.1-.664m-5.8 0A2.251 2.251 0 0 1 13.5 2.25H15c1.012 0 1.867.668 2.15 1.586m-5.8 0c-.376.023-.75.05-1.124.08C9.095 4.01 8.25 4.973 8.25 6.108V8.25m0 0H4.875c-.621 0-1.125.504-1.125 1.125v11.25c0 .621.504 1.125 1.125 1.125h9.75c.621 0 1.125-.504 1.125-1.125V9.375c0-.621-.504-1.125-1.125-1.125H8.25ZM6.75 12h.008v.008H6.75V12Zm0 3h.008v.008H6.75V15Zm0 3h.008v.008H6.75V18Z" />
-          </svg>
-        </div>
-        <p className="mt-3 text-sm font-medium text-zinc-700">No tasks yet</p>
-        <p className="mt-1 text-xs text-zinc-400">Type above and press Enter to add your first task</p>
+      <div className="py-14">
+        <p className="text-xl font-semibold text-ink">{t.empty[filter].title}</p>
+        <p className="mt-1 text-soft">{t.empty[filter].hint}</p>
       </div>
     );
   }
 
-  return (
-    <div className="space-y-4">
-      <div className="space-y-2">
-        {tasks.map((task) => (
-          <TaskItem
-            key={task.id}
-            task={task}
-            onToggle={onToggle}
-            onDelete={onDelete}
-            onEdit={onEdit}
-          />
-        ))}
-      </div>
+  const renderRows = (group: TaskGroup) => (
+    <ul>
+      {group.tasks.map((task) => (
+        <TaskItem
+          key={task.id}
+          task={task}
+          showDate={group.id === 'overdue' || group.id === 'upcoming'}
+          onToggle={onToggle}
+          onDelete={onDelete}
+          onEdit={onEdit}
+        />
+      ))}
+    </ul>
+  );
 
-      {completedCount > 0 && (
-        <div className="flex items-center justify-between border-t border-zinc-200/80 pt-3 text-xs text-zinc-500">
-          <span>
-            {completedCount} task{completedCount > 1 ? 's' : ''} completed
-          </span>
-          <button
-            type="button"
-            onClick={onClearCompleted}
-            className="font-medium text-zinc-500 hover:text-rose-600 transition-colors cursor-pointer"
-          >
-            Clear completed
-          </button>
-        </div>
-      )}
+  return (
+    <div className="space-y-9">
+      {groups.map((group) => {
+        if (group.id !== 'completed') {
+          return (
+            <section key={group.id} aria-labelledby={`group-${group.id}`}>
+              <h2
+                id={`group-${group.id}`}
+                className={`pb-1 text-lg font-semibold ${
+                  group.id === 'overdue' ? 'text-late' : 'text-ink'
+                }`}
+              >
+                {t.groups[group.id]}
+              </h2>
+              {renderRows(group)}
+            </section>
+          );
+        }
+
+        const isOpen = showCompleted || filter === 'completed';
+        return (
+          <section key={group.id} aria-labelledby="group-completed">
+            <div className="flex items-center justify-between">
+              <h2 id="group-completed" className="text-lg font-semibold text-soft">
+                {filter === 'completed' ? (
+                  t.groups[group.id]
+                ) : (
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    onClick={() => setShowCompleted((prev) => !prev)}
+                    className="-ml-1 inline-flex min-h-11 items-center gap-1.5 rounded-lg pr-2 hover:text-ink"
+                  >
+                    <Icon
+                      name="chevron"
+                      className={`h-5 w-5 transition-transform duration-150 ${isOpen ? 'rotate-90' : ''}`}
+                    />
+                    {t.groups[group.id]}
+                    <span className="font-normal tabular-nums">{group.tasks.length}</span>
+                  </button>
+                )}
+              </h2>
+              {isOpen && (
+                <button type="button" onClick={onClearCompleted} className="btn-quiet -mr-3 px-3">
+                  {t.tasks.clearCompleted}
+                </button>
+              )}
+            </div>
+            {isOpen && renderRows(group)}
+          </section>
+        );
+      })}
     </div>
   );
 };

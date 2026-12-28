@@ -12,7 +12,7 @@ describe('AvatarWidget', () => {
   it('renders celebrating mood with sparkle indicator', () => {
     render(<AvatarWidget mood="celebrating" />);
     expect(screen.getByText('Awesome job! 🎉')).toBeDefined();
-    expect(screen.getByText('✨')).toBeDefined();
+    expect(screen.getByTestId('mascot-sparkle')).toBeDefined();
   });
 
   it('triggers onWakeUp and onClick when avatar button clicked', () => {

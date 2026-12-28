@@ -1,5 +1,8 @@
 import { Task, Priority } from '../hooks/useTasks';
+import { Language, MESSAGES } from '../i18n/messages';
 import { AISettings } from './aiSettings';
+import { requestJson } from './apiError';
+import { isValidDate } from './date';
 
 export interface ChatMessage {
   role: 'user' | 'assistant' | 'system';
@@ -22,7 +25,7 @@ export interface ToolActionHandler {
   clearCompleted: () => void;
 }
 
-export function buildSystemPrompt(tasks: Task[]): string {
+export function buildSystemPrompt(tasks: Task[], language: Language = 'en'): string {
   const today = new Date().toLocaleDateString('en-CA');
   const snapshot = JSON.stringify(
     tasks.map((t) => ({
@@ -47,55 +50,81 @@ ${snapshot}
 2. To complete a task, call update_task with completed=true and the matching task id from the snapshot.
 3. If the user refers to tasks by title, number, or relative terms (e.g. "finish the groceries task", "the first task"), look up the exact id in the Active Tasks Snapshot.
 4. Keep your replies concise, helpful, and supportive.
-5. If the user asks for guidance or advice (e.g. "what should I do next?"), analyze the tasks, deadlines, and priorities from the snapshot and provide actionable suggestions.`;
+5. If the user asks for guidance or advice (e.g. "what should I do next?"), analyze the tasks, deadlines, and priorities from the snapshot and provide actionable suggestions.
+6. Reply in the language the user writes in. If that is unclear, reply in ${MESSAGES[language].ai.replyLanguage}.`;
+}
+
+const PRIORITIES: Priority[] = ['low', 'medium', 'high'];
+
+/** Models sometimes send values outside the schema; drop those rather than store them. */
+function cleanArgs({ title, priority, dueDate, ...rest }: Record<string, any>) {
+  return {
+    ...rest,
+    title: typeof title === 'string' && title.trim() ? title.trim() : undefined,
+    priority: PRIORITIES.includes(priority) ? (priority as Priority) : undefined,
+    // An empty date is a request to remove it.
+    dueDate: dueDate === '' || dueDate === null || isValidDate(dueDate) ? dueDate ?? '' : undefined,
+  } as Record<string, any>;
 }
 
 export function executeToolCall(
   name: string,
-  args: Record<string, any>,
-  handlers: ToolActionHandler
+  rawArgs: Record<string, any>,
+  handlers: ToolActionHandler,
+  tasks?: Task[],
+  language: Language = 'en'
 ): { actionName: string; summary: string } {
+  const { ai, priority: levels } = MESSAGES[language];
+  // English keeps the raw tool value; other languages show the interface's own word for it.
+  const levelName = (level: Priority) => (language === 'en' ? level : levels[level] ?? level);
+  const nameOf = (id: string) => tasks?.find((task) => task.id === id)?.title ?? id;
+  const isMissing = (id: string) => tasks !== undefined && !tasks.some((task) => task.id === id);
+  const args = cleanArgs(rawArgs);
+
   switch (name) {
     case 'create_task': {
       const { title, priority, dueDate } = args;
-      handlers.createTask(title, priority, dueDate);
+      if (!title) return { actionName: 'create_task', summary: ai.noTitle };
+      handlers.createTask(title, priority, dueDate || undefined);
       return {
         actionName: 'create_task',
-        summary: `Created task: ${title}${priority ? ` [${priority}]` : ''}`,
+        summary: ai.created(title, priority && levelName(priority)),
       };
     }
     case 'update_task': {
       const { id, title, priority, dueDate, completed } = args;
+      if (isMissing(id)) return { actionName: 'update_task', summary: ai.notFound };
       handlers.updateTask(id, { title, priority, dueDate, completed });
       const changes: string[] = [];
-      if (completed !== undefined) changes.push(completed ? 'completed' : 'active');
-      if (title) changes.push(`renamed to "${title}"`);
-      if (priority) changes.push(`priority: ${priority}`);
-      if (dueDate) changes.push(`due: ${dueDate}`);
+      if (completed !== undefined) changes.push(completed ? ai.changes.completed : ai.changes.active);
+      if (title) changes.push(ai.changes.renamed(title));
+      if (priority) changes.push(ai.changes.priority(levelName(priority)));
+      if (dueDate) changes.push(ai.changes.due(dueDate));
       return {
         actionName: 'update_task',
-        summary: `Updated task: ${id}${changes.length > 0 ? ` (${changes.join(', ')})` : ''}`,
+        summary: ai.updated(nameOf(id), changes.join(', ')),
       };
     }
     case 'delete_task': {
       const { id } = args;
+      if (isMissing(id)) return { actionName: 'delete_task', summary: ai.notFound };
       handlers.deleteTask(id);
       return {
         actionName: 'delete_task',
-        summary: `Deleted task: ${id}`,
+        summary: ai.deleted(nameOf(id)),
       };
     }
     case 'clear_completed_tasks': {
       handlers.clearCompleted();
       return {
         actionName: 'clear_completed_tasks',
-        summary: 'Cleared completed tasks',
+        summary: ai.cleared,
       };
     }
     default:
       return {
         actionName: name,
-        summary: `Executed unknown action: ${name}`,
+        summary: ai.unknown(name),
       };
   }
 }
@@ -234,19 +263,22 @@ export async function sendChatMessage(
   messages: ChatMessage[],
   tasks: Task[],
   settings: AISettings,
-  handlers: ToolActionHandler
-): Promise<{ reply: string; performedActions: string[] }> {
+  handlers: ToolActionHandler,
+  language: Language = 'en'
+): Promise<{ reply: string; performedActions: string[]; failed?: boolean }> {
+  const { ai } = MESSAGES[language];
   const isGemini = settings.provider === 'gemini';
   const key = (isGemini ? settings.geminiKey : settings.openaiKey)?.trim();
 
   if (!key) {
     return {
-      reply: 'API key is missing. Please configure your API key in Settings.',
+      reply: ai.keyMissing,
       performedActions: [],
+      failed: true,
     };
   }
 
-  const systemPrompt = buildSystemPrompt(tasks);
+  const systemPrompt = buildSystemPrompt(tasks, language);
   const performedActions: string[] = [];
 
   try {
@@ -267,16 +299,11 @@ export async function sendChatMessage(
         tools: TOOL_DEFINITIONS_GEMINI,
       };
 
-      const res = await fetch(url, {
+      const data = await requestJson('Gemini', language, url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
-
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data?.error?.message || `Gemini API error (${res.status})`);
-      }
 
       const candidate = data.candidates?.[0];
       const parts = candidate?.content?.parts || [];
@@ -285,7 +312,7 @@ export async function sendChatMessage(
       for (const part of parts) {
         if (part.functionCall) {
           const { name, args } = part.functionCall;
-          const result = executeToolCall(name, args || {}, handlers);
+          const result = executeToolCall(name, args || {}, handlers, tasks, language);
           performedActions.push(result.summary);
         }
         if (part.text) {
@@ -294,11 +321,11 @@ export async function sendChatMessage(
       }
 
       if (!replyText.trim() && performedActions.length > 0) {
-        replyText = `Done! ${performedActions.join('. ')}`;
+        replyText = `${ai.done} ${performedActions.join('. ')}`;
       }
 
       return {
-        reply: replyText.trim() || 'No response received.',
+        reply: replyText.trim() || ai.noResponse,
         performedActions,
       };
     } else {
@@ -320,7 +347,7 @@ export async function sendChatMessage(
         tools: TOOL_DEFINITIONS_OPENAI,
       };
 
-      const res = await fetch(url, {
+      const data = await requestJson('OpenAI', language, url, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -328,11 +355,6 @@ export async function sendChatMessage(
         },
         body: JSON.stringify(body),
       });
-
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data?.error?.message || `OpenAI API error (${res.status})`);
-      }
 
       const choice = data.choices?.[0];
       const message = choice?.message;
@@ -347,26 +369,27 @@ export async function sendChatMessage(
             } catch {
               // fallback
             }
-            const result = executeToolCall(call.function.name, args, handlers);
+            const result = executeToolCall(call.function.name, args, handlers, tasks, language);
             performedActions.push(result.summary);
           }
         }
       }
 
       if (!replyText.trim() && performedActions.length > 0) {
-        replyText = `Done! ${performedActions.join('. ')}`;
+        replyText = `${ai.done} ${performedActions.join('. ')}`;
       }
 
       return {
-        reply: replyText.trim() || 'No response received.',
+        reply: replyText.trim() || ai.noResponse,
         performedActions,
       };
     }
   } catch (err: unknown) {
-    const errMsg = err instanceof Error ? err.message : 'Failed to communicate with AI provider.';
+    const errMsg = err instanceof Error ? err.message : ai.failed;
     return {
-      reply: `Error: ${errMsg}`,
+      reply: ai.error(errMsg),
       performedActions,
+      failed: true,
     };
   }
 }

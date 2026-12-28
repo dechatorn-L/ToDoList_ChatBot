@@ -1,7 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useLanguage } from '../i18n/LanguageContext';
 import { Task } from '../hooks/useTasks';
 import { AISettings, AvatarCharacter } from '../utils/aiSettings';
 import { useVoiceSpeech } from '../hooks/useVoiceSpeech';
+import { Icon } from './Icon';
+import { Mascot } from './Mascot';
 import {
   ChatMessage,
   ToolActionHandler,
@@ -20,17 +23,7 @@ interface ChatDrawerProps {
   onVoiceMuteToggle?: (muted: boolean) => void;
 }
 
-const INITIAL_MESSAGE: ChatMessage = {
-  role: 'assistant',
-  content:
-    "Hi! I'm your AI task assistant. You can tell me to add, complete, delete, or organize tasks, or ask me for planning guidance.",
-};
-
-const SUGGESTIONS = [
-  'Add high-priority task to submit report by tomorrow',
-  'What tasks are overdue?',
-  'Clear all completed tasks',
-];
+const CHARACTERS: AvatarCharacter[] = ['robot', 'cat', 'dog'];
 
 export const ChatDrawer: React.FC<ChatDrawerProps> = ({
   isOpen,
@@ -43,12 +36,20 @@ export const ChatDrawer: React.FC<ChatDrawerProps> = ({
   onCharacterChange,
   onVoiceMuteToggle,
 }) => {
-  const [messages, setMessages] = useState<ChatMessage[]>([INITIAL_MESSAGE]);
+  const { language, t } = useLanguage();
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const voiceErrorTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // Read when a reply arrives, which can be after the chat was closed or muted.
+  const canSpeak = useRef(false);
+  canSpeak.current = isOpen && !settings.voiceMuted;
+
+  // Kept out of state so it follows the interface language.
+  const greeting: ChatMessage = { role: 'assistant', content: t.chat.greeting };
 
   const isGemini = settings.provider === 'gemini';
   const activeKey = isGemini ? settings.geminiKey : settings.openaiKey;
@@ -57,12 +58,14 @@ export const ChatDrawer: React.FC<ChatDrawerProps> = ({
   const voice = useVoiceSpeech({
     language: settings.speechLanguage || 'th-TH',
     isMuted: settings.voiceMuted ?? false,
+    messages: t.voice,
     onTranscript: (transcript) => {
       setInput(transcript);
     },
     onError: (err) => {
       setVoiceError(err);
-      setTimeout(() => setVoiceError(null), 4000);
+      clearTimeout(voiceErrorTimer.current);
+      voiceErrorTimer.current = setTimeout(() => setVoiceError(null), 4000);
     },
   });
 
@@ -107,7 +110,8 @@ export const ChatDrawer: React.FC<ChatDrawerProps> = ({
         updatedMessages,
         tasks,
         settings,
-        handlers
+        handlers,
+        language
       );
 
       const botMessage: ChatMessage = {
@@ -118,7 +122,7 @@ export const ChatDrawer: React.FC<ChatDrawerProps> = ({
 
       setMessages((prev) => [...prev, botMessage]);
 
-      if (!settings.voiceMuted && result.reply) {
+      if (canSpeak.current && !result.failed) {
         voice.speak(result.reply);
       }
     } finally {
@@ -129,338 +133,183 @@ export const ChatDrawer: React.FC<ChatDrawerProps> = ({
 
   if (!isOpen) return null;
 
+  const character = settings.character ?? 'robot';
+  const isMuted = settings.voiceMuted ?? false;
+  const showSuggestions = messages.length === 0 && !isKeyMissing;
+
   return (
+    // Covers the day panel on wide screens so the list stays visible and usable beside it.
     <div
       role="dialog"
-      aria-modal="true"
-      aria-label="AI Chat Assistant Drawer"
-      className="fixed inset-0 z-50 overflow-hidden"
+      aria-label={t.chat.label}
+      className="reveal fixed inset-0 z-30 flex flex-col bg-shell text-day lg:right-auto lg:w-96"
     >
-      {/* Backdrop */}
-      <div
-        className="absolute inset-0 bg-zinc-900/30 backdrop-blur-2xs transition-opacity duration-300"
-        onClick={onClose}
-      />
+      <div className="flex items-center gap-1 px-5 pt-3 lg:px-6 lg:pt-6">
+        <h2 className="min-w-0 flex-1 truncate text-xl font-semibold">
+          {character === 'robot' ? t.chat.title : t.mascot.names[character]}
+        </h2>
+        <button
+          type="button"
+          onClick={() => {
+            if (!isMuted) voice.cancelSpeech();
+            onVoiceMuteToggle?.(!isMuted);
+          }}
+          aria-label={isMuted ? t.chat.unmute : t.chat.mute}
+          title={isMuted ? t.chat.unmute : t.chat.mute}
+          className="icon-btn hover:bg-dayline"
+        >
+          <Icon name={isMuted ? 'muted' : 'sound'} />
+        </button>
+        <button
+          type="button"
+          onClick={onOpenSettings}
+          aria-label={t.chat.openSettings}
+          title={t.settings}
+          className="icon-btn hover:bg-dayline"
+        >
+          <Icon name="settings" />
+        </button>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={t.chat.closeChat}
+          title={t.close}
+          className="icon-btn -mr-2.5 hover:bg-dayline"
+        >
+          <Icon name="close" />
+        </button>
+      </div>
 
-      {/* Drawer Panel */}
-      <div className="absolute inset-y-0 right-0 flex max-w-full pl-10">
-        <div className="relative w-screen max-w-md bg-white shadow-2xl flex flex-col border-l border-zinc-200/90 animate-in slide-in-from-right duration-300">
-          {/* Header */}
-          <div className="flex items-center justify-between border-b border-zinc-100 px-5 py-4 bg-zinc-50/50">
-            <div className="flex items-center gap-2.5">
-              <div className={`flex h-9 w-9 items-center justify-center rounded-xl border ${
-                settings.character === 'cat'
-                  ? 'bg-orange-50 border-orange-200 text-orange-600'
-                  : settings.character === 'dog'
-                  ? 'bg-amber-50 border-amber-200 text-amber-600'
-                  : 'bg-teal-50 border-teal-200/80 text-teal-600'
-              }`}>
-                {settings.character === 'cat' ? (
-                  <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="#EA580C" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <polygon points="4,7 8,2 12,6" />
-                    <polygon points="20,7 16,2 12,6" />
-                    <circle cx="12" cy="13" r="7" fill="#FED7AA" />
-                    <circle cx="9" cy="12" r="1" fill="#7C2D12" />
-                    <circle cx="15" cy="12" r="1" fill="#7C2D12" />
-                  </svg>
-                ) : settings.character === 'dog' ? (
-                  <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="#B45309" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <polygon points="4,8 8,3 12,7" />
-                    <polygon points="20,8 16,3 12,7" />
-                    <circle cx="12" cy="13" r="7" fill="#FBBF24" />
-                    <circle cx="9" cy="12" r="1" fill="#451A03" />
-                    <circle cx="15" cy="12" r="1" fill="#451A03" />
-                  </svg>
-                ) : (
-                  <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <rect x="3" y="11" width="18" height="10" rx="2" />
-                    <circle cx="12" cy="5" r="2" />
-                    <path d="M12 7v4" />
-                    <line x1="8" y1="16" x2="8" y2="16" strokeWidth="2.5" />
-                    <line x1="16" y1="16" x2="16" y2="16" strokeWidth="2.5" />
-                  </svg>
-                )}
-              </div>
-              <div>
-                <h2 className="text-sm font-bold text-zinc-900">
-                  {settings.character === 'cat' ? 'Milo the Cat' : settings.character === 'dog' ? 'Hachi the Shiba' : 'AI Task Assistant'}
-                </h2>
-                <p className="text-[11px] text-zinc-500 font-mono">
-                  {isGemini ? `Gemini (${settings.geminiModel || 'gemini-3.6-flash'})` : `OpenAI (${settings.openaiModel || 'gpt-4o-mini'})`}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              {/* Quick Persona Switcher */}
-              <div className="flex items-center gap-0.5 rounded-lg bg-zinc-100 p-0.5 border border-zinc-200/60" aria-label="Character Switcher">
-                <button
-                  type="button"
-                  onClick={() => onCharacterChange?.('robot')}
-                  className={`px-1.5 py-0.5 text-[10px] rounded transition-colors cursor-pointer ${
-                    settings.character === 'robot'
-                      ? 'bg-white text-teal-700 font-semibold shadow-xs'
-                      : 'text-zinc-500 hover:text-zinc-800'
-                  }`}
-                >
-                  Bot
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onCharacterChange?.('cat')}
-                  className={`px-1.5 py-0.5 text-[10px] rounded transition-colors cursor-pointer ${
-                    settings.character === 'cat'
-                      ? 'bg-white text-orange-700 font-semibold shadow-xs'
-                      : 'text-zinc-500 hover:text-zinc-800'
-                  }`}
-                >
-                  Cat
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onCharacterChange?.('dog')}
-                  className={`px-1.5 py-0.5 text-[10px] rounded transition-colors cursor-pointer ${
-                    settings.character === 'dog'
-                      ? 'bg-white text-amber-700 font-semibold shadow-xs'
-                      : 'text-zinc-500 hover:text-zinc-800'
-                  }`}
-                >
-                  Dog
-                </button>
-              </div>
-
-              {/* Speaker Mute/Unmute Toggle */}
-              <button
-                type="button"
-                onClick={() => {
-                  const nextMuted = !(settings.voiceMuted ?? false);
-                  if (nextMuted) {
-                    voice.cancelSpeech();
-                  }
-                  onVoiceMuteToggle?.(nextMuted);
-                }}
-                aria-label={settings.voiceMuted ? 'Unmute voice audio' : 'Mute voice audio'}
-                title={settings.voiceMuted ? 'Unmute voice' : 'Mute voice'}
-                className={`rounded-lg p-1.5 transition-colors cursor-pointer ${
-                  settings.voiceMuted
-                    ? 'text-zinc-400 hover:text-zinc-600 hover:bg-zinc-100'
-                    : 'text-teal-600 bg-teal-50 hover:bg-teal-100'
+      {/* Companions peek over the conversation; the one you are talking to stands tallest. */}
+      <div role="group" aria-label={t.chat.switcher} className="flex h-20 items-end gap-3 px-6 lg:px-7">
+        {CHARACTERS.map((id) => {
+          const isCurrent = character === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              aria-label={t.chat.characters[id]}
+              title={t.chat.characters[id]}
+              aria-pressed={isCurrent}
+              onClick={() => onCharacterChange?.(id)}
+              className="flex h-full min-w-11 items-end rounded-t-lg"
+            >
+              <Mascot
+                character={id}
+                mood={isCurrent && isLoading ? 'thinking' : 'neutral'}
+                className={`w-auto transition-[height,opacity] duration-200 ease-out ${
+                  isCurrent ? 'h-16' : 'h-9 opacity-60 hover:opacity-100'
                 }`}
-              >
-                {settings.voiceMuted ? (
-                  <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <line x1="1" y1="1" x2="23" y2="23" />
-                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-                    <line x1="23" y1="9" x2="17" y2="15" />
-                    <line x1="17" y1="9" x2="23" y2="15" />
-                  </svg>
-                ) : (
-                  <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-                    <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
-                    <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
-                  </svg>
-                )}
-              </button>
+              />
+            </button>
+          );
+        })}
+      </div>
 
-              <button
-                type="button"
-                onClick={onOpenSettings}
-                aria-label="Open Settings"
-                className="rounded-lg p-1.5 text-zinc-400 hover:text-zinc-600 hover:bg-zinc-100 transition-colors cursor-pointer"
-              >
-                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <circle cx="12" cy="12" r="3" />
-                  <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
-                </svg>
-              </button>
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Close Chat Drawer"
-                className="rounded-lg p-1.5 text-zinc-400 hover:text-zinc-600 hover:bg-zinc-100 transition-colors cursor-pointer"
-              >
-                <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <line x1="18" y1="6" x2="6" y2="18" />
-                  <line x1="6" y1="6" x2="18" y2="18" />
-                </svg>
-              </button>
+      <div className="flex min-h-0 flex-1 flex-col rounded-t-2xl bg-white text-ink lg:mx-3 lg:mb-3 lg:rounded-2xl">
+        <div aria-live="polite" className="flex-1 space-y-4 overflow-y-auto p-5">
+          {[greeting, ...messages].map((msg, index) => (
+            <div
+              key={index}
+              className={
+                msg.role === 'user'
+                  ? 'ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md bg-tint px-4 py-2.5 text-day'
+                  : 'max-w-[95%]'
+              }
+            >
+              <p className="wrap-anywhere whitespace-pre-wrap">{msg.content}</p>
+              {msg.actions && msg.actions.length > 0 && (
+                <ul className="mt-2 space-y-1 text-[0.9375rem] font-medium text-ok">
+                  {msg.actions.map((actionText, actIdx) => (
+                    <li key={actIdx} className="flex items-start gap-1.5">
+                      <Icon name="check" className="mt-0.5 h-4 w-4" />
+                      <span className="min-w-0 wrap-anywhere">{actionText}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
-          </div>
+          ))}
 
-          {/* Missing Key Banner */}
+          {isLoading && <p className="animate-pulse text-soft">{t.chat.thinking}</p>}
+
           {isKeyMissing && (
-            <div className="m-4 rounded-xl border border-amber-200 bg-amber-50/80 p-3.5 text-xs text-amber-900 shadow-xs">
-              <div className="flex items-start gap-2.5">
-                <svg className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
-                  <line x1="12" y1="9" x2="12" y2="13" />
-                  <line x1="12" y1="17" x2="12.01" y2="17" />
-                </svg>
-                <div className="flex-1">
-                  <p className="font-semibold">API Key Required</p>
-                  <p className="text-amber-800/90 mt-0.5">
-                    Connect your {isGemini ? 'Google Gemini' : 'OpenAI'} API key to enable AI task management.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={onOpenSettings}
-                    className="mt-2.5 inline-flex items-center gap-1 rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-amber-500 cursor-pointer transition-all"
-                  >
-                    Configure in Settings
-                  </button>
-                </div>
-              </div>
+            <div className="rounded-xl bg-tint p-4 text-day">
+              <p className="font-semibold">{t.chat.keyTitle}</p>
+              <p className="mt-1 text-[0.9375rem]">
+                {t.chat.keyBody(isGemini ? 'Google Gemini' : 'OpenAI')}
+              </p>
+              <button type="button" onClick={onOpenSettings} className="btn-primary mt-3">
+                {t.chat.keyAction}
+              </button>
             </div>
           )}
 
-          {/* Messages Area */}
-          <div className="flex-1 overflow-y-auto p-4 space-y-3.5">
-            {messages.map((msg, index) => {
-              const isUser = msg.role === 'user';
-              return (
-                <div
-                  key={index}
-                  className={`flex flex-col ${isUser ? 'items-end' : 'items-start'}`}
-                >
-                  <div
-                    className={`rounded-2xl px-4 py-2.5 text-xs leading-relaxed max-w-[85%] ${
-                      isUser
-                        ? 'rounded-tr-xs bg-teal-600 text-white shadow-xs'
-                        : 'rounded-tl-xs bg-zinc-50 border border-zinc-200/80 text-zinc-800 shadow-xs'
-                    }`}
-                  >
-                    <p className="whitespace-pre-wrap">{msg.content}</p>
-
-                    {/* Action Confirmation Badges */}
-                    {msg.actions && msg.actions.length > 0 && (
-                      <div className="mt-2.5 flex flex-wrap gap-1.5 pt-2 border-t border-zinc-200/60">
-                        {msg.actions.map((actionText, actIdx) => (
-                          <span
-                            key={actIdx}
-                            className="inline-flex items-center gap-1 rounded-md bg-teal-50 px-2 py-0.5 text-[11px] font-medium text-teal-700 border border-teal-200/80"
-                          >
-                            <svg className="w-3 h-3 text-teal-600 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                              <polyline points="20 6 9 17 4 12" />
-                            </svg>
-                            {actionText}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-
-            {/* Typing / Thinking Indicator */}
-            {isLoading && (
-              <div className="flex flex-col items-start">
-                <div className="rounded-2xl rounded-tl-xs bg-zinc-50 border border-zinc-200/80 px-4 py-2.5 text-xs text-zinc-500 shadow-xs flex items-center gap-2">
-                  <div className="flex gap-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-teal-500 animate-bounce" />
-                    <span className="w-1.5 h-1.5 rounded-full bg-teal-500 animate-bounce [animation-delay:0.2s]" />
-                    <span className="w-1.5 h-1.5 rounded-full bg-teal-500 animate-bounce [animation-delay:0.4s]" />
-                  </div>
-                  <span>Thinking...</span>
-                </div>
-              </div>
-            )}
-            <div ref={messagesEndRef} />
-          </div>
-
-          {/* Quick Suggestions Chips */}
-          <div className="border-t border-zinc-100 px-4 py-2.5 bg-zinc-50/40">
-            <div className="flex gap-1.5 overflow-x-auto pb-1 scrollbar-none">
-              {SUGGESTIONS.map((suggestion, idx) => (
+          {showSuggestions && (
+            <div className="space-y-1.5">
+              {t.chat.suggestions.map((suggestion) => (
                 <button
-                  key={idx}
+                  key={suggestion}
                   type="button"
                   onClick={() => handleSend(suggestion)}
-                  disabled={isLoading || isKeyMissing}
-                  className="shrink-0 rounded-full border border-zinc-200 bg-white px-2.5 py-1 text-[11px] text-zinc-600 hover:border-teal-300 hover:text-teal-700 hover:bg-teal-50/40 disabled:opacity-40 transition-colors cursor-pointer"
+                  disabled={isLoading}
+                  className="block min-h-11 w-full rounded-xl border border-line px-3.5 py-2 text-left text-[0.9375rem] text-ink transition-colors duration-150 hover:border-day hover:bg-tint"
                 >
                   {suggestion}
                 </button>
               ))}
             </div>
-          </div>
-
-          {/* Input Area */}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              handleSend(input);
-            }}
-            className="border-t border-zinc-200 p-4 bg-white"
-          >
-            <div className="relative flex items-center">
-              <input
-                ref={inputRef}
-                type="text"
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                placeholder="Ask me to add, complete, or organize tasks..."
-                disabled={isLoading}
-                className="w-full rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 pr-20 text-xs text-zinc-800 placeholder:text-zinc-400 focus:border-teal-500 focus:outline-hidden focus:ring-2 focus:ring-teal-500/20 disabled:opacity-50"
-              />
-
-              {/* Listening Indicator Overlay */}
-              {voice.isListening && (
-                <div className="absolute left-3.5 flex items-center gap-1.5 text-[11px] font-medium text-rose-600 bg-white/95 pr-2 pointer-events-none">
-                  <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping" />
-                  <span>Listening...</span>
-                </div>
-              )}
-
-              {/* Microphone Dictation Button */}
-              <button
-                type="button"
-                onClick={() => {
-                  if (voice.isListening) {
-                    voice.stopListening();
-                  } else {
-                    voice.startListening();
-                  }
-                }}
-                disabled={isLoading}
-                aria-label={voice.isListening ? 'Stop voice input' : 'Start voice input'}
-                title={voice.isListening ? 'Listening... Click to stop' : 'Start voice input'}
-                className={`absolute right-10 rounded-lg p-2 transition-all cursor-pointer ${
-                  voice.isListening
-                    ? 'bg-rose-500 text-white animate-pulse shadow-xs ring-2 ring-rose-300'
-                    : 'text-zinc-400 hover:text-zinc-600 hover:bg-zinc-100'
-                }`}
-              >
-                <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z" />
-                  <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
-                  <line x1="12" y1="19" x2="12" y2="23" />
-                  <line x1="8" y1="23" x2="16" y2="23" />
-                </svg>
-              </button>
-
-              {/* Send Button */}
-              <button
-                type="submit"
-                disabled={isLoading || !input.trim()}
-                aria-label="Send message"
-                className="absolute right-1.5 rounded-lg bg-orange-600 p-2 text-white shadow-xs hover:bg-orange-500 disabled:opacity-40 transition-all cursor-pointer"
-              >
-                <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <line x1="22" y1="2" x2="11" y2="13" />
-                  <polygon points="22 2 15 22 11 13 2 9 22 2" />
-                </svg>
-              </button>
-            </div>
-
-            {voiceError && (
-              <p className="mt-2 text-[11px] text-rose-500 font-medium leading-tight">
-                {voiceError}
-              </p>
-            )}
-          </form>
+          )}
+          <div ref={messagesEndRef} />
         </div>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            handleSend(input);
+          }}
+          className="p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+        >
+          {voiceError && (
+            <p role="alert" className="px-1 pb-2 text-[0.9375rem] text-late">
+              {voiceError}
+            </p>
+          )}
+          <div className="flex items-center gap-1 rounded-xl border border-field p-1 focus-within:border-day">
+            <input
+              ref={inputRef}
+              type="text"
+              aria-label={t.chat.message}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder={voice.isListening ? t.chat.listening : t.chat.placeholder}
+              disabled={isLoading}
+              className="min-h-11 min-w-0 flex-1 bg-transparent px-2.5 text-base outline-none placeholder:text-soft disabled:opacity-50"
+            />
+            <button
+              type="button"
+              onClick={() => (voice.isListening ? voice.stopListening() : voice.startListening())}
+              disabled={isLoading}
+              aria-label={voice.isListening ? t.chat.stopVoice : t.chat.startVoice}
+              title={voice.isListening ? t.chat.stopVoice : t.chat.startVoice}
+              className={`icon-btn ${
+                voice.isListening
+                  ? 'animate-pulse bg-late text-white'
+                  : 'text-soft hover:bg-wash hover:text-ink'
+              }`}
+            >
+              <Icon name="mic" />
+            </button>
+            <button
+              type="submit"
+              disabled={isLoading || !input.trim()}
+              aria-label={t.chat.send}
+              className="icon-btn bg-day text-white transition-opacity disabled:opacity-35"
+            >
+              <Icon name="send" />
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   );

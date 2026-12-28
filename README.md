@@ -1,254 +1,141 @@
-<div align="center">
+# Todolist
 
-# 🤖 Todolist AI
+**English** | [ภาษาไทย](README.th.md)
 
-**A local-first, high-performance task dashboard with a living AI mascot companion & autonomous tool-calling dispatcher.**
+[![React 19](https://img.shields.io/badge/React-19-2b2100.svg?logo=react&logoColor=white)](https://react.dev)
+[![TypeScript 5](https://img.shields.io/badge/TypeScript-5-3178c6.svg?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
+[![License: MIT](https://img.shields.io/badge/License-MIT-lightgrey.svg)](LICENSE)
 
-[![React 19](https://img.shields.io/badge/React-19.0-61DAFB?logo=react&logoColor=black&style=for-the-badge)](#)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript&logoColor=white&style=for-the-badge)](#)
-[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-v4.0-0D9488?logo=tailwind-css&logoColor=white&style=for-the-badge)](#)
-[![Vite](https://img.shields.io/badge/Vite-6.2-646CFF?logo=vite&logoColor=white&style=for-the-badge)](#)
-[![Vitest](https://img.shields.io/badge/Tests-42%2F42_Passed-10B981?logo=vitest&logoColor=white&style=for-the-badge)](#)
-[![Bundle Size](https://img.shields.io/badge/Bundle-81.5_kB_gzip-EA580C?style=for-the-badge)](#)
-[![License](https://img.shields.io/badge/License-MIT-zinc?style=for-the-badge)](#)
+A to-do list that runs in your browser, in Thai or English. You can manage tasks by hand or ask an AI companion to do it in chat. Tasks are saved on your device, and there is no account or server.
 
-<br />
+![Task list for Monday, grouped into overdue, today, upcoming and no date](docs/images/list-en.webp)
 
-[Features](#-key-features) • [Architecture](#-system-architecture) • [AI Dispatcher](#-ai-tool-calling-engine) • [Quickstart](#-quickstart) • [Configuration](#-ai-setup--configuration) • [Quality Assurance](#-testing--verification)
+## Features
 
-</div>
+**Tasks**
 
----
+- Tasks are grouped by when they are due: overdue, today, upcoming, and no date.
+- Each task can have a due date and a low, medium or high priority. Click a task to edit it.
+- You have seven seconds to undo after completing or deleting something.
 
-## 💡 Overview
+**AI companion**
 
-**Todolist AI** pairs a focused productivity workspace with an interactive, emotionally responsive **AI Mascot Companion**. 
+- Type or say what you want, such as "add a task to submit the report tomorrow". The companion can add, edit, complete and delete tasks.
+- Choose a robot, Milo the cat or Hachi the Shiba. They celebrate finished tasks, react to overdue ones, and fall asleep after a minute without activity.
+- Works with Google Gemini or OpenAI, using your own API key. The task list works without one.
 
-Unlike standard todo list apps that rely on clunky form entries or third-party wrappers, **Todolist AI** operates **entirely client-side** using native browser APIs. Manage tasks manually through a clean interface or converse with your floating mascot companion using natural language. The companion automatically mutates your board through deterministic function calling while reacting with dynamic facial animations and living idle behaviors.
+**Language and colour**
 
----
+- One button switches the whole interface between Thai and English. The first visit follows your browser's language.
+- The app changes colour every day, following the Thai tradition of a colour for each day of the week.
 
-## ✨ Key Features
+![The app's panel in seven colours, one for each day from Sunday to Saturday](docs/images/week-en.webp)
 
-### 📋 1. Core Task Engine
-- **Full Task Lifecycle**: Create, toggle, inline-edit on double-click, and delete tasks with sub-millisecond local latency.
-- **Tri-Tier Priorities**: Instant visual triage with **Low** (`teal`), **Medium** (`amber`), and **High** (`rose`) priority pills.
-- **Local Date & Overdue Engine**: Due dates format intuitively (`Today`, `Sep 20, 2026`). Overdue tasks are detected against local time and highlighted with pulsing danger badges.
-- **Segmented Filter Tabs**: Filter across **All**, **Active**, and **Completed** with live counter pills and a 1-click **Clear completed** action.
-- **Offline & Local-First**: Synchronizes immediately to browser `localStorage` (`todolist_tasks`). Zero database overhead.
+| On a phone | Editing a task | Choosing a companion |
+| --- | --- | --- |
+| ![Task list on a phone](docs/images/phone-en.webp) | ![Task editor with date and priority choices](docs/images/phone-edit-en.webp) | ![Settings with three companions and the AI provider](docs/images/phone-settings-en.webp) |
 
-### 🤖 2. Living SVG Mascot Companion
-- **Adaptive Emotional States**: Powered by an internal state machine reacting to real-time user events:
-  - 😴 **Living Inactivity**: Lounges after **30 seconds** of inactivity (`idle_lounge`); falls into deep sleep with floating animated `Zzz` after **60 seconds** (`idle_sleep`).
-  - 🎉 **Celebration Wins**: Completing any task triggers a **5-second** celebration reaction with bouncing animations and sparkles (`celebrating`).
-  - 🚨 **Overdue Alarm**: Detects overdue tasks upon load or edit and enters an alert state with a **10-second decay timer** (`alert_overdue`).
-  - 💬 **Conversational Reactivity**: Displays `thinking` (pinging antenna) while waiting for AI generation and `talking` when the chat drawer is open.
-- **Interactive Wake-Up**: Hovering or clicking the mascot instantly resets inactivity and wakes it up to `neutral`.
+## Quick start
 
-### 🧠 3. Autonomous AI Assistant & Tool Dispatching
-- **Native REST Architecture (Zero Heavy SDKs)**: Interacts directly with official Google Gemini and OpenAI REST endpoints using browser `fetch`. No bulky client packages (`@google/genai` or `openai`), keeping bundle footprint under **82 kB (gzipped)**.
-- **System Prompt Task Snapshot**: Every LLM turn dynamically injects an up-to-date JSON snapshot of active tasks (`id`, `title`, `completed`, `priority`, `dueDate`) along with today's date, enabling the bot to resolve phrases like *"finish task 1"* or *"delete the milk task"* to exact `id`s with **0% hallucination**.
-- **Deterministic Tool Calling**:
-  - `create_task({ title, priority, dueDate })`
-  - `update_task({ id, completed, title, priority, dueDate })`
-  - `delete_task({ id })`
-  - `clear_completed_tasks()`
-- **Action Confirmation Badges**: Every board mutation executed by the bot is transparently rendered in chat with interactive confirmation badges.
-
----
-
-## 🏗️ System Architecture
-
-```mermaid
-flowchart TB
-    subgraph UI ["User Interface Layer"]
-        App["App.tsx (Root Controller)"]
-        Header["Header.tsx"]
-        TaskList["TaskList.tsx & TaskItem.tsx"]
-        TaskInput["TaskInput.tsx"]
-        AvatarWidget["AvatarWidget.tsx (SVG Mascot)"]
-        ChatDrawer["ChatDrawer.tsx"]
-        SettingsModal["SettingsModal.tsx"]
-    end
-
-    subgraph State ["State & Machine Layer"]
-        useTasks["useTasks Hook (Task Store)"]
-        useAvatarState["useAvatarState Hook (Emotion FSM)"]
-        LocalTasks[("localStorage: todolist_tasks")]
-        LocalSettings[("localStorage: todolist_ai_settings")]
-    end
-
-    subgraph AI ["AI Dispatcher Layer (Native REST)"]
-        Dispatcher["aiDispatcher.ts"]
-        Snapshot["Active Tasks JSON Snapshot"]
-        Gemini["Google Gemini API\n(v1beta/models:generateContent)"]
-        OpenAI["OpenAI API\n(v1/chat/completions)"]
-    end
-
-    App --> useTasks
-    App --> useAvatarState
-    useTasks <--> LocalTasks
-    SettingsModal <--> LocalSettings
-
-    AvatarWidget -- "Click" --> ChatDrawer
-    ChatDrawer -- "User Query" --> Dispatcher
-    useTasks -. "Task List" .-> Snapshot -. "Injected Prompt" .-> Dispatcher
-    Dispatcher <--> Gemini
-    Dispatcher <--> OpenAI
-    Dispatcher -- "Tool Calling\n(create/update/delete/clear)" --> useTasks
-    useTasks -- "Task Completed" --> useAvatarState
-```
-
-### Mascot Emotional State Machine
-
-```mermaid
-stateDiagram-v2
-    [*] --> neutral
-    neutral --> idle_lounge: Inactivity >= 30s
-    idle_lounge --> idle_sleep: Inactivity >= 60s (Zzz)
-    idle_sleep --> neutral: Mouse Enter / Click (wakeUp)
-    idle_lounge --> neutral: Mouse Enter / Click (wakeUp)
-    
-    neutral --> celebrating: Task Completed (5s timer)
-    celebrating --> neutral: 5s Decay
-    
-    neutral --> alert_overdue: Overdue Task Detected
-    alert_overdue --> neutral: 10s Decay Timer
-    
-    neutral --> talking: Chat Drawer Opened
-    talking --> thinking: AI Request In-Flight
-    thinking --> talking: AI Response Received
-    talking --> neutral: Chat Drawer Closed
-```
-
----
-
-## ⚡ AI Tool-Calling Engine
-
-The AI Dispatcher abstracts Google Gemini and OpenAI behind a deterministic tool-calling interface:
-
-| Tool Name | Parameters | Description |
-|---|---|---|
-| `create_task` | `title` (string, req), `priority` (low/med/high), `dueDate` (YYYY-MM-DD) | Creates and appends a new task to the board. |
-| `update_task` | `id` (string, req), `completed` (bool), `title`, `priority`, `dueDate` | Mutates existing task properties or toggles completion. |
-| `delete_task` | `id` (string, req) | Permanently deletes the task matching `id`. |
-| `clear_completed_tasks` | *none* | Removes all completed tasks in one batch. |
-
-### Supported AI Providers & Models
-
-| Provider | Supported Models | Test Ping Endpoint | Key Storage |
-|---|---|---|---|
-| **Google Gemini** | `gemini-3.6-flash` (Default), `gemini-2.5-flash`, `gemini-1.5-flash`, `gemini-1.5-pro` | `GET /v1beta/models/{model}` (0 token cost) | Client `localStorage` |
-| **OpenAI** | `gpt-4o-mini` (Default), `gpt-4o`, `gpt-3.5-turbo` | `GET /v1/models/{model}` (0 token cost) | Client `localStorage` |
-
----
-
-## 🎨 Design System & Anti-AI Slop Guidelines
-
-Strictly designed in accordance with `design-system/todolist-ai/MASTER.md`:
-
-- **Color Tokens**:
-  - Primary Accent: Deep Teal (`#0D9488`)
-  - Action / CTA: Warm Orange (`#EA580C`)
-  - Warning / Alert: Crimson Rose (`#DC2626` / `#E11D48`)
-  - Card & Background: Pure White (`#FFFFFF`) with subtle Zinc borders (`border-zinc-200/80`)
-- **Strict SVG Iconography**: Zero emoji used as icons. Every visual symbol (robot, antenna, calendar, trash, check, gear, eye) is rendered with pure, high-precision SVG paths.
-- **Typography**: Google Font **Plus Jakarta Sans** with tabular `font-mono` figures for dates and count badges.
-- **Accessible & Responsive**: Full keyboard navigation (`Enter`, `Escape`), semantic HTML5, visible focus rings, and zero layout shifting.
-
----
-
-## 🚀 Quickstart
-
-### Prerequisites
-
-- **Node.js**: `v18.0.0` or higher
-- **npm**: `v9.0.0` or higher
-
-### 1. Clone & Install
+You need [Node.js](https://nodejs.org) 18, 20, or 22 and newer.
 
 ```bash
-git clone https://github.com/your-username/todolist-ai.git
-cd todolist-ai
+git clone https://github.com/dechatorn-L/ToDoList_ChatBot.git
+cd ToDoList_ChatBot
 npm install
-```
-
-### 2. Run Development Server
-
-```bash
 npm run dev
 ```
-Navigate to `http://localhost:5173` in your browser.
 
-### 3. Run Automated Tests
+Open <http://localhost:5173>. If that port is busy, Vite picks another one and prints its address.
 
-Execute the Vitest test suite with 42 unit and integration tests:
+## Set up the AI companion
 
-```bash
-npm test
+1. Get an API key from [Google AI Studio](https://aistudio.google.com/app/apikey) or the [OpenAI Platform](https://platform.openai.com/api-keys).
+2. Open Settings, choose the provider and paste the key.
+3. Select **Test connection**, then **Save settings**.
+4. Click the companion to start chatting.
+
+The default models are `gemini-3.6-flash` and `gpt-4o-mini`. You can pick another in Settings. Your provider may charge for usage.
+
+> [!IMPORTANT]
+> The key is stored unencrypted in your browser's `localStorage`. Don't save one on a shared computer.
+
+## How it works
+
+![The browser sends your chat, tasks and today's date to Gemini or OpenAI. The provider returns a command, which the browser checks before changing the task list in localStorage.](docs/images/how-it-works-en.webp)
+
+The app calls the provider's REST API directly, so there is no backend and no AI SDK. The model can use four commands:
+
+| Command | What it does |
+| --- | --- |
+| `create_task` | Adds a task with a title and an optional priority and due date |
+| `update_task` | Changes a task's title, priority or due date, or marks it complete or active |
+| `delete_task` | Deletes one task |
+| `clear_completed_tasks` | Deletes every completed task |
+
+Before a command runs, the app drops invalid dates and priorities and skips tasks that no longer exist. The chat shows each change it made. The code is in [`src/utils/aiDispatcher.ts`](src/utils/aiDispatcher.ts).
+
+## Privacy
+
+| Data | Where it goes |
+| --- | --- |
+| Tasks, settings and API key | Stay in your browser's `localStorage` |
+| Chat messages and the full task list | Sent to Gemini or OpenAI, with your key, each time you send a message |
+| Voice input | Handled by your browser. Some browsers, including Chrome, send the audio to their own speech service |
+
+The page loads its font from Google Fonts. It has no analytics.
+
+## Commands
+
+| Command | Purpose |
+| --- | --- |
+| `npm run dev` | Start the development server |
+| `npm test` | Run the tests once |
+| `npm run test:watch` | Run the tests again on every change |
+| `npm run build` | Check types and build into `dist/` |
+| `npm run preview` | Serve the built app locally |
+
+`dist/` contains only static files, so any static web host can serve it. The tests use mocked Gemini and OpenAI responses and don't need a key.
+
+## Project structure
+
+```text
+src/
+├── App.tsx          Connects tasks, chat, settings and undo
+├── components/      Task list, chat, settings and mascots
+├── hooks/           Tasks, mascot moods, voice and focus
+├── i18n/            All Thai and English text
+├── utils/           AI requests, dates and grouping
+└── index.css        Colours and shared styles
+docs/images/         Screenshots and diagrams
+specs/               Original specification
 ```
 
-For live watch mode during development:
-```bash
-npm run test:watch
-```
+To change any wording, edit [`src/i18n/messages.ts`](src/i18n/messages.ts). TypeScript reports an error if a translation is missing.
 
-### 4. Build for Production
+## Limitations
 
-Compile TypeScript and build the optimized production assets:
+- Tasks stay in one browser on one device. Clearing the site's data deletes them, and there is no export.
+- There are no reminders, repeating tasks or subtasks.
+- Voice input needs a browser with speech recognition, such as Chrome or Edge.
+- The model can misread a request. Deleted tasks can be restored with Undo, but edits made by the companion can't.
 
-```bash
-npm run build
-```
+## Troubleshooting
 
-Preview the production build locally:
-```bash
-npm run preview
-```
+| Problem | What to do |
+| --- | --- |
+| "The API key was not accepted" | Check the provider and key in Settings, then select **Test connection**. |
+| "This model is not available" | Choose another model in Settings. |
+| The microphone doesn't work | Allow microphone access for the site, or try Chrome or Edge. |
+| Thai replies are not read aloud | Install a Thai voice in your system's speech settings. |
+| `npm run` fails on Windows with a "not recognized" error | Move the project to a folder without `&` in its path. |
 
----
+## Documentation
 
-## ⚙️ AI Setup & Configuration
+- [Product overview](PRODUCT.md)
+- [Design system](DESIGN.md)
+- [Original specification](specs/TODOLIST_AI_AVATAR_SPEC.md)
 
-1. Click the **Gear icon** in the top navigation header to open **AI Settings**.
-2. Choose your provider:
-   - **Google Gemini**: Get a free API key at [Google AI Studio](https://aistudio.google.com/app/apikey).
-   - **OpenAI**: Get an API key at [OpenAI Platform](https://platform.openai.com/api-keys).
-3. Select your model (defaults to `gemini-3.6-flash` or `gpt-4o-mini`).
-4. Click **"Test Connection"** to verify credentials instantly without burning generation tokens.
-5. Click **"Save Settings"**.
-6. Click the floating Mascot in the bottom-right corner to open the **AI Assistant Drawer**!
+## License
 
----
-
-## 🛡️ Security & Privacy Policy
-
-- **No Remote Database**: Tasks and credentials live exclusively in your browser's `window.localStorage`.
-- **Direct REST Calls**: API requests are transmitted directly from your client browser to the official Google/OpenAI API endpoints. No intermediary servers, proxies, or analytics trackers are used.
-- **Safe Key Storage**: API keys are masked by default in the UI with a toggleable eye button and never serialized outside the `todolist_ai_settings` key.
-
----
-
-## 🧪 Testing & Verification
-
-The project enforces test-driven development (TDD) across 8 test suites:
-
-```bash
- ✓ src/utils/date.test.ts (2 tests)
- ✓ src/utils/aiSettings.test.ts (6 tests)
- ✓ src/utils/aiDispatcher.test.ts (7 tests)
- ✓ src/hooks/useAvatarState.test.ts (4 tests)
- ✓ src/hooks/useTasks.test.ts (9 tests)
- ✓ src/components/AvatarWidget.test.tsx (3 tests)
- ✓ src/components/ChatDrawer.test.tsx (5 tests)
- ✓ src/components/SettingsModal.test.tsx (6 tests)
-
- Test Files  8 passed (8)
-      Tests  42 passed (42)
-```
-
----
-
-## 📜 License
-
-Distributed under the **MIT License**. See `LICENSE` for more information.
+Released under the [MIT License](LICENSE).

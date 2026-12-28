@@ -1,34 +1,93 @@
 import React from 'react';
+import { useLanguage } from '../i18n/LanguageContext';
+import { LOCALES, Messages } from '../i18n/messages';
+import { parseDate } from '../utils/date';
+import { Icon } from './Icon';
 
 interface HeaderProps {
+  today: string;
   activeCount: number;
-  onOpenSettings?: () => void;
+  overdueCount: number;
+  todayCount: number;
+  onOpenSettings: () => void;
+  children?: React.ReactNode;
 }
 
-export const Header: React.FC<HeaderProps> = ({ activeCount, onOpenSettings }) => {
+const summarise = (
+  { header }: Messages,
+  active: number,
+  overdue: number,
+  today: number
+): string => {
+  if (active === 0) return header.allDone;
+  if (overdue === 0 && today === 0) return header.noneDueToday(active);
+  return [overdue > 0 && header.overdue(overdue), today > 0 && header.dueToday(today)]
+    .filter(Boolean)
+    .join(', ');
+};
+
+/** Side panel on wide screens, sticky top band on small ones, in the colour of the day. */
+export const Header: React.FC<HeaderProps> = ({
+  today,
+  activeCount,
+  overdueCount,
+  todayCount,
+  onOpenSettings,
+  children,
+}) => {
+  const { language, t, toggleLanguage } = useLanguage();
+  const date = parseDate(today);
+  const locale = LOCALES[language];
+
+  // Both sit together in the panel's top row, and beside the companion on phones.
+  const controls = (
+    <>
+      <button
+        type="button"
+        onClick={toggleLanguage}
+        aria-label={t.switchLanguage}
+        lang={language === 'th' ? 'en' : 'th'}
+        className="icon-btn text-[0.9375rem] font-semibold hover:bg-dayline"
+      >
+        {language === 'th' ? 'EN' : 'ไทย'}
+      </button>
+      <button
+        type="button"
+        onClick={onOpenSettings}
+        aria-label={t.settings}
+        className="icon-btn hover:bg-dayline"
+      >
+        <Icon name="settings" />
+      </button>
+    </>
+  );
+
   return (
-    <header className="mb-8 flex items-center justify-between border-b border-zinc-200/80 pb-4">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-zinc-900">Todolist</h1>
-        <p className="text-xs text-zinc-500 mt-0.5">Stay focused, one task at a time</p>
+    <header className="mx-auto flex w-full max-w-3xl items-end gap-2 px-5 pt-3 text-day sm:px-8 lg:h-full lg:max-w-none lg:flex-col lg:items-stretch lg:gap-0 lg:p-8">
+      <div className="hidden items-center justify-between lg:flex">
+        <p className="text-lg font-semibold">Todolist</p>
+        <div className="-mr-2.5 flex">{controls}</div>
       </div>
-      <div className="flex items-center gap-2">
-        <span className="inline-flex items-center rounded-full bg-teal-50 px-2.5 py-1 text-xs font-semibold text-teal-700 border border-teal-200/60">
-          <span className="font-mono">{activeCount}</span>
-          <span className="ml-1 text-zinc-500">remaining</span>
-        </span>
-        <button
-          type="button"
-          onClick={onOpenSettings}
-          aria-label="Settings"
-          className="rounded-xl border border-zinc-200 bg-white p-2 text-zinc-500 hover:text-teal-700 hover:border-teal-300 hover:bg-teal-50/50 shadow-xs transition-colors cursor-pointer"
+
+      <div className="min-w-0 flex-1 pb-3 lg:mt-16 lg:pb-0">
+        {/* Thai stacks marks above the letters and is not tracked, so it needs the taller line. */}
+        <h1
+          className={`text-2xl leading-tight font-semibold lg:text-[3.25rem] ${
+            language === 'en' ? 'tracking-[-0.02em] lg:tracking-[-0.035em]' : ''
+          }`}
         >
-          <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <circle cx="12" cy="12" r="3" />
-            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
-          </svg>
-        </button>
+          {date.toLocaleDateString(locale, { weekday: 'long' })}
+        </h1>
+        <p className="hidden text-lg lg:mt-1 lg:block">
+          {date.toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric' })}
+        </p>
+        <p className="text-[0.9375rem] leading-snug font-medium text-balance lg:mt-8 lg:text-xl">
+          {summarise(t, activeCount, overdueCount, todayCount)}
+        </p>
       </div>
+
+      <div className="flex pb-3 lg:hidden">{controls}</div>
+      <div className="pb-3 lg:pb-0">{children}</div>
     </header>
   );
 };
