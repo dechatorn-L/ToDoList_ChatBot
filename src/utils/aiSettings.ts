@@ -18,12 +18,32 @@ export interface AISettings {
   speechLanguage?: SpeechLanguage;
 }
 
+/**
+ * Models offered in Settings; the first of each list is the default.
+ * Checked against the providers' documentation on 2026-12-28. OpenAI's other current
+ * models need the Responses API to call functions, and this app uses Chat Completions.
+ */
+export const MODELS: Record<AIProvider, string[]> = {
+  gemini: ['gemini-3.6-flash', 'gemini-helium', 'gemini-3.5-flash-lite'],
+  openai: ['gpt-6-luna'],
+};
+
+/** Google's own replacement, which keeps the price close to what was chosen. */
+const REPLACED_BY: Record<string, string> = { 'gemini-2.5-flash': 'gemini-3.5-flash-lite' };
+
+/** Moves a saved model that is no longer offered to one that is. */
+function currentModel(provider: AIProvider, saved: unknown): string {
+  const id = String(saved ?? '').replace(/^models\//, '');
+  const model = REPLACED_BY[id] ?? id;
+  return MODELS[provider].includes(model) ? model : MODELS[provider][0];
+}
+
 export const DEFAULT_SETTINGS: AISettings = {
   provider: 'gemini',
   geminiKey: '',
-  geminiModel: 'gemini-3.6-flash',
+  geminiModel: MODELS.gemini[0],
   openaiKey: '',
-  openaiModel: 'gpt-4o-mini',
+  openaiModel: MODELS.openai[0],
   character: 'robot',
   voiceMuted: false,
   speechLanguage: 'th-TH',
@@ -36,14 +56,12 @@ export function loadSettings(): AISettings {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      // Automatically migrate deprecated gemini-2.0-flash to gemini-3.6-flash
-      if (
-        parsed.geminiModel === 'gemini-2.0-flash' ||
-        parsed.geminiModel === 'models/gemini-2.0-flash'
-      ) {
-        parsed.geminiModel = 'gemini-3.6-flash';
-      }
-      return { ...DEFAULT_SETTINGS, ...parsed };
+      return {
+        ...DEFAULT_SETTINGS,
+        ...parsed,
+        geminiModel: currentModel('gemini', parsed.geminiModel),
+        openaiModel: currentModel('openai', parsed.openaiModel),
+      };
     }
   } catch {
     // fallback to defaults on corrupt storage
@@ -81,7 +99,7 @@ export async function testConnection(
 
   try {
     if (isGemini) {
-      const model = settings.geminiModel || 'gemini-3.6-flash';
+      const model = settings.geminiModel || MODELS.gemini[0];
       await requestJson(
         'Gemini',
         language,
@@ -89,7 +107,7 @@ export async function testConnection(
       );
       return { success: true, message: text.connected('Gemini') };
     }
-    const model = settings.openaiModel || 'gpt-4o-mini';
+    const model = settings.openaiModel || MODELS.openai[0];
     await requestJson('OpenAI', language, `https://api.openai.com/v1/models/${model}`, {
       headers: { Authorization: `Bearer ${key}` },
     });

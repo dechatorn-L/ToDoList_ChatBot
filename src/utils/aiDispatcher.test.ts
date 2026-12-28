@@ -155,7 +155,7 @@ describe('aiDispatcher', () => {
     const settings: AISettings = {
       provider: 'openai',
       openaiKey: 'valid-openai-key',
-      openaiModel: 'gpt-4o-mini',
+      openaiModel: 'gpt-6-luna',
     };
 
     const messages: ChatMessage[] = [{ role: 'user', content: 'Clear all completed tasks' }];
@@ -187,6 +187,8 @@ describe('aiDispatcher', () => {
 
     expect(handlers.clearCompleted).toHaveBeenCalledTimes(1);
     expect(result.reply).toBe('All done! Completed tasks are cleared.');
+    const request = JSON.parse(vi.mocked(global.fetch).mock.calls[0][1]!.body as string);
+    expect(request).toMatchObject({ model: 'gpt-6-luna', reasoning_effort: 'none' });
     expect(result.performedActions).toContain('Cleared completed tasks');
   });
 

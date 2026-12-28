@@ -55,7 +55,7 @@ Open <http://localhost:5173>. If that port is busy, Vite picks another one and p
 3. Select **Test connection**, then **Save settings**.
 4. Click the companion to start chatting.
 
-The default models are `gemini-3.6-flash` and `gpt-4o-mini`. You can pick another in Settings. Your provider may charge for usage.
+Gemini uses `gemini-3.6-flash` unless you pick another model in Settings, and OpenAI uses `gpt-6-luna`. Gemini has a free tier with usage limits. OpenAI charges for usage.
 
 > [!IMPORTANT]
 > The key is stored unencrypted in your browser's `localStorage`. Don't save one on a shared computer.
@@ -82,6 +82,8 @@ Before a command runs, the app drops invalid dates and priorities and skips task
 | Tasks, settings and API key | Stay in your browser's `localStorage` |
 | Chat messages and the full task list | Sent to Gemini or OpenAI, with your key, each time you send a message |
 | Voice input | Handled by your browser. Some browsers, including Chrome, send the audio to their own speech service |
+
+On Gemini's free tier, Google may use what you send to improve its products.
 
 The page loads its font from Google Fonts. It has no analytics.
 
