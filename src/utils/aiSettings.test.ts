@@ -26,7 +26,7 @@ describe('aiSettings', () => {
     const custom: AISettings = {
       provider: 'openai',
       openaiKey: 'sk-test-123',
-      openaiModel: 'gpt-4o',
+      openaiModel: 'gpt-6-luna',
       geminiKey: 'gm-test-456',
       geminiModel: 'gemini-2.0-flash',
       character: 'cat',
@@ -36,7 +36,7 @@ describe('aiSettings', () => {
     const loaded = loadSettings();
     expect(loaded.provider).toBe('openai');
     expect(loaded.openaiKey).toBe('sk-test-123');
-    expect(loaded.openaiModel).toBe('gpt-4o');
+    expect(loaded.openaiModel).toBe('gpt-6-luna');
     expect(loaded.geminiKey).toBe('gm-test-456');
     expect(loaded.character).toBe('cat');
   });
@@ -50,13 +50,17 @@ describe('aiSettings', () => {
     expect(loaded.geminiModel).toBe('gemini-3.6-flash');
   });
 
-  it('automatically migrates deprecated gemini-2.0-flash to gemini-3.6-flash', () => {
-    localStorage.setItem(
-      'todolist_ai_settings',
-      JSON.stringify({ provider: 'gemini', geminiModel: 'gemini-2.0-flash' })
-    );
-    const loaded = loadSettings();
-    expect(loaded.geminiModel).toBe('gemini-3.6-flash');
+  it.each([
+    ['geminiModel', 'gemini-2.0-flash', 'gemini-3.6-flash'],
+    ['geminiModel', 'models/gemini-2.0-flash', 'gemini-3.6-flash'],
+    ['geminiModel', 'gemini-1.5-pro', 'gemini-3.6-flash'],
+    ['geminiModel', 'gemini-2.5-flash', 'gemini-3.5-flash-lite'],
+    ['geminiModel', 'gemini-helium', 'gemini-helium'],
+    ['openaiModel', 'gpt-4o-mini', 'gpt-6-luna'],
+    ['openaiModel', 'gpt-3.5-turbo', 'gpt-6-luna'],
+  ] as const)('loads a saved %s of %s as %s', (field, saved, expected) => {
+    localStorage.setItem('todolist_ai_settings', JSON.stringify({ [field]: saved }));
+    expect(loadSettings()[field]).toBe(expected);
   });
 
   it('persists voiceMuted and speechLanguage settings', () => {
@@ -121,7 +125,7 @@ describe('aiSettings', () => {
     const result = await testConnection({
       provider: 'openai',
       openaiKey: 'invalid-key',
-      openaiModel: 'gpt-4o-mini',
+      openaiModel: 'gpt-6-luna',
     });
 
     expect(result.success).toBe(false);

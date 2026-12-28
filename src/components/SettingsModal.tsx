@@ -3,6 +3,7 @@ import {
   AISettings,
   AIProvider,
   AvatarCharacter,
+  MODELS,
   SpeechLanguage,
   loadSettings,
   saveSettings,
@@ -59,9 +60,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
 
   const isGemini = settings.provider === 'gemini';
   const currentKey = isGemini ? settings.geminiKey || '' : settings.openaiKey || '';
-  const currentModel = isGemini
-    ? settings.geminiModel || 'gemini-3.6-flash'
-    : settings.openaiModel || 'gpt-4o-mini';
+  const models = MODELS[settings.provider];
+  const currentModel = (isGemini ? settings.geminiModel : settings.openaiModel) || models[0];
 
   const handleProviderChange = (provider: AIProvider) => {
     setSettings((prev) => ({ ...prev, provider }));
@@ -249,20 +249,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
               onChange={(e) => handleModelChange(e.target.value)}
               className="field"
             >
-              {isGemini ? (
-                <>
-                  <option value="gemini-3.6-flash">gemini-3.6-flash ({text.recommended})</option>
-                  <option value="gemini-2.5-flash">gemini-2.5-flash</option>
-                  <option value="gemini-1.5-flash">gemini-1.5-flash</option>
-                  <option value="gemini-1.5-pro">gemini-1.5-pro</option>
-                </>
-              ) : (
-                <>
-                  <option value="gpt-4o-mini">gpt-4o-mini ({text.recommended})</option>
-                  <option value="gpt-4o">gpt-4o</option>
-                  <option value="gpt-3.5-turbo">gpt-3.5-turbo</option>
-                </>
-              )}
+              {models.map((model, i) => (
+                <option key={model} value={model}>
+                  {i === 0 && models.length > 1 ? `${model} (${text.recommended})` : model}
+                </option>
+              ))}
             </select>
           </div>
 

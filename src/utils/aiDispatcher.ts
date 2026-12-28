@@ -1,6 +1,6 @@
 import { Task, Priority } from '../hooks/useTasks';
 import { Language, MESSAGES } from '../i18n/messages';
-import { AISettings } from './aiSettings';
+import { AISettings, MODELS } from './aiSettings';
 import { requestJson } from './apiError';
 import { isValidDate } from './date';
 
@@ -283,7 +283,7 @@ export async function sendChatMessage(
 
   try {
     if (isGemini) {
-      const model = settings.geminiModel || 'gemini-3.6-flash';
+      const model = settings.geminiModel || MODELS.gemini[0];
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`;
 
       const geminiContents = messages.map((m) => ({
@@ -330,7 +330,7 @@ export async function sendChatMessage(
       };
     } else {
       // OpenAI
-      const model = settings.openaiModel || 'gpt-4o-mini';
+      const model = settings.openaiModel || MODELS.openai[0];
       const url = 'https://api.openai.com/v1/chat/completions';
 
       const openAiMessages = [
@@ -345,6 +345,8 @@ export async function sendChatMessage(
         model,
         messages: openAiMessages,
         tools: TOOL_DEFINITIONS_OPENAI,
+        // GPT-6 Luna only calls functions through Chat Completions with reasoning off.
+        reasoning_effort: 'none',
       };
 
       const data = await requestJson('OpenAI', language, url, {
