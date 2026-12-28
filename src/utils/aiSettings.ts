@@ -1,3 +1,6 @@
+import { Language, MESSAGES } from '../i18n/messages';
+import { requestJson } from './apiError';
+
 export type AIProvider = 'gemini' | 'openai';
 
 export type AvatarCharacter = 'robot' | 'cat' | 'dog';
@@ -48,54 +51,53 @@ export function loadSettings(): AISettings {
   return DEFAULT_SETTINGS;
 }
 
+export function hasSavedSettings(): boolean {
+  try {
+    return localStorage.getItem(STORAGE_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
 export function saveSettings(settings: AISettings): void {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+  } catch {
+    // Storage is unavailable; the settings still apply until the page is closed.
+  }
 }
 
 export async function testConnection(
-  settings: AISettings
+  settings: AISettings,
+  language: Language = 'en'
 ): Promise<{ success: boolean; message: string }> {
+  const text = MESSAGES[language].settingsPanel;
   const isGemini = settings.provider === 'gemini';
   const key = (isGemini ? settings.geminiKey : settings.openaiKey)?.trim();
 
   if (!key) {
-    return { success: false, message: 'API key is required' };
+    return { success: false, message: text.keyRequired };
   }
 
   try {
     if (isGemini) {
       const model = settings.geminiModel || 'gemini-3.6-flash';
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}?key=${encodeURIComponent(key)}`;
-      const res = await fetch(url);
-      const data = await res.json();
-
-      if (!res.ok) {
-        return {
-          success: false,
-          message: data?.error?.message || `Gemini error (${res.status})`,
-        };
-      }
-      return { success: true, message: 'Connected successfully to Gemini!' };
-    } else {
-      const model = settings.openaiModel || 'gpt-4o-mini';
-      const url = `https://api.openai.com/v1/models/${model}`;
-      const res = await fetch(url, {
-        headers: {
-          Authorization: `Bearer ${key}`,
-        },
-      });
-      const data = await res.json();
-
-      if (!res.ok) {
-        return {
-          success: false,
-          message: data?.error?.message || `OpenAI error (${res.status})`,
-        };
-      }
-      return { success: true, message: 'Connected successfully to OpenAI!' };
+      await requestJson(
+        'Gemini',
+        language,
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}?key=${encodeURIComponent(key)}`
+      );
+      return { success: true, message: text.connected('Gemini') };
     }
+    const model = settings.openaiModel || 'gpt-4o-mini';
+    await requestJson('OpenAI', language, `https://api.openai.com/v1/models/${model}`, {
+      headers: { Authorization: `Bearer ${key}` },
+    });
+    return { success: true, message: text.connected('OpenAI') };
   } catch (err: unknown) {
-    const errMsg = err instanceof Error ? err.message : 'Network error or connection failed';
-    return { success: false, message: errMsg };
+    return {
+      success: false,
+      message: err instanceof Error ? err.message : MESSAGES[language].ai.failed,
+    };
   }
 }

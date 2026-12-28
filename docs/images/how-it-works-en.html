@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>How a chat request changes your tasks</title>
+<link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;600&display=swap" rel="stylesheet">
+<style>
+body { margin: 0; background: #ffffff; }
+.diagram-container { width: 100%; max-width: 960px; margin: 0 auto; overflow-x: auto; }
+svg { width: 100%; min-width: 960px; display: block; }
+@media print { .diagram-container { overflow-x: visible; } svg { min-width: 0; } }
+</style>
+</head>
+<body>
+<div class="diagram-container">
+<svg viewBox="0 0 960 408" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="how-it-works-en-title how-it-works-en-desc" font-family="Anuphan, 'Noto Sans Thai', system-ui, sans-serif">
+<title id="how-it-works-en-title">How a chat request changes your tasks</title>
+<desc id="how-it-works-en-desc">Your message and task list go from the browser to Gemini or OpenAI, which returns a command that the browser checks before changing the tasks in localStorage.</desc>
+<defs><marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2b2100"/></marker></defs>
+<rect width="960" height="408" fill="#ffffff"/>
+<rect x="16" y="16" width="608" height="376" rx="10" fill="#f7efd6"/>
+<text x="40" y="52" font-size="16" font-weight="600" fill="#2b2100">Your browser</text>
+<text x="728" y="52" font-size="16" font-weight="600" fill="#2b2100">AI provider</text>
+<path d="M 248 108 H 336" fill="none" stroke="#2b2100" stroke-width="1.5" marker-end="url(#arrow)"/>
+<path d="M 248 292 H 284 Q 292 292 292 284 V 148 Q 292 140 300 140 H 336" fill="none" stroke="#2b2100" stroke-width="1.5" marker-end="url(#arrow)"/>
+<path d="M 600 124 H 728" fill="none" stroke="#2b2100" stroke-width="1.5" marker-end="url(#arrow)"/>
+<path d="M 728 308 H 600" fill="none" stroke="#2b2100" stroke-width="1.5" marker-end="url(#arrow)"/>
+<path d="M 336 324 H 248" fill="none" stroke="#2b2100" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="676" y="110" text-anchor="middle" font-size="15" fill="#5c5a55">HTTPS</text>
+<text x="676" y="294" text-anchor="middle" font-size="15" fill="#5c5a55">Command</text>
+<rect x="40" y="76" width="208" height="96" rx="8" fill="#ffffff" stroke="#8a867c" stroke-width="1.25"/>
+<text x="144" y="116" text-anchor="middle" font-size="19" font-weight="600" fill="#2b2100">Chat</text>
+<text x="144" y="142" text-anchor="middle" font-size="15" fill="#5c5a55">Typed or spoken</text>
+<rect x="336" y="76" width="264" height="96" rx="8" fill="#ffffff" stroke="#8a867c" stroke-width="1.25"/>
+<text x="468" y="116" text-anchor="middle" font-size="19" font-weight="600" fill="#2b2100">Request</text>
+<text x="468" y="142" text-anchor="middle" font-size="15" fill="#5c5a55">Chat, tasks and today’s date</text>
+<rect x="728" y="76" width="216" height="280" rx="8" fill="#ffffff" stroke="#8a867c" stroke-width="1.25"/>
+<text x="836" y="196" text-anchor="middle" font-size="19" font-weight="600" fill="#2b2100">Gemini or OpenAI</text>
+<text x="836" y="222" text-anchor="middle" font-size="15" fill="#5c5a55">Replies, or picks</text>
+<text x="836" y="246" text-anchor="middle" font-size="15" fill="#5c5a55">a command to run</text>
+<rect x="336" y="260" width="264" height="96" rx="8" fill="#f6d348" stroke="#2b2100" stroke-width="1.25"/>
+<text x="468" y="300" text-anchor="middle" font-size="19" font-weight="600" fill="#2b2100">Check</text>
+<text x="468" y="326" text-anchor="middle" font-size="15" fill="#2b2100">Drops invalid values</text>
+<rect x="40" y="260" width="208" height="96" rx="8" fill="#ffffff" stroke="#8a867c" stroke-width="1.25"/>
+<text x="144" y="300" text-anchor="middle" font-size="19" font-weight="600" fill="#2b2100">Task list</text>
+<text x="144" y="326" text-anchor="middle" font-size="15" fill="#5c5a55">Saved in localStorage</text>
+</svg>
+</div>
+</body>
+</html>

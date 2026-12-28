@@ -1,7 +1,10 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { SpeechLanguage } from '../utils/aiSettings';
+import { Messages, MESSAGES } from '../i18n/messages';
 
 export interface UseVoiceSpeechOptions {
+  /** Error texts, in the interface language. */
+  messages?: Messages['voice'];
   language?: SpeechLanguage;
   isMuted?: boolean;
   onTranscript?: (text: string) => void;
@@ -36,7 +39,7 @@ export function cleanMarkdownForSpeech(raw: string): string {
 }
 
 export const useVoiceSpeech = (options: UseVoiceSpeechOptions = {}): UseVoiceSpeechReturn => {
-  const { language = 'th-TH', isMuted = false, onTranscript, onError } = options;
+  const { language = 'th-TH', isMuted = false, onTranscript, onError, messages = MESSAGES.en.voice } = options;
 
   const [isListening, setIsListening] = useState<boolean>(false);
   const [isSpeaking, setIsSpeaking] = useState<boolean>(false);
@@ -49,6 +52,8 @@ export const useVoiceSpeech = (options: UseVoiceSpeechOptions = {}): UseVoiceSpe
 
   onTranscriptRef.current = onTranscript;
   onErrorRef.current = onError;
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
 
   useEffect(() => {
     if (typeof window === 'undefined' || !window.speechSynthesis) return;
@@ -96,7 +101,7 @@ export const useVoiceSpeech = (options: UseVoiceSpeechOptions = {}): UseVoiceSpe
 
   const startListening = useCallback(() => {
     if (!SpeechRecognitionClass) {
-      const msg = 'Speech recognition not supported in this browser.';
+      const msg = messagesRef.current.unsupported;
       setError(msg);
       onErrorRef.current?.(msg);
       return;
@@ -138,13 +143,15 @@ export const useVoiceSpeech = (options: UseVoiceSpeechOptions = {}): UseVoiceSpe
       };
 
       recognition.onerror = (event: any) => {
-        let errorMsg = 'Voice recognition error';
+        // We abort on purpose when restarting; that isn't a failure to report.
+        if (event.error === 'aborted') return;
+        let errorMsg = messagesRef.current.generic;
         if (event.error === 'not-allowed') {
-          errorMsg = 'Microphone access denied. Please enable microphone permissions in your browser.';
+          errorMsg = messagesRef.current.denied;
         } else if (event.error === 'no-speech') {
-          errorMsg = 'No speech detected. Please try speaking closer to the microphone.';
+          errorMsg = messagesRef.current.noSpeech;
         } else if (event.error) {
-          errorMsg = `Voice error: ${event.error}`;
+          errorMsg = messagesRef.current.other(event.error);
         }
         setError(errorMsg);
         setIsListening(false);
@@ -152,12 +159,12 @@ export const useVoiceSpeech = (options: UseVoiceSpeechOptions = {}): UseVoiceSpe
       };
 
       recognition.onend = () => {
-        setIsListening(false);
+        if (recognitionRef.current === recognition) setIsListening(false);
       };
 
       recognition.start();
     } catch (err: any) {
-      const msg = err?.message || 'Failed to start microphone.';
+      const msg = err?.message || messagesRef.current.startFailed;
       setError(msg);
       setIsListening(false);
       onErrorRef.current?.(msg);
@@ -191,8 +198,7 @@ export const useVoiceSpeech = (options: UseVoiceSpeechOptions = {}): UseVoiceSpe
         );
 
         if (!matchedVoice && allVoices.length > 0 && hasThaiChars) {
-          const warnMsg =
-            'ไม่พบเสียงภาษาไทย (Thai TTS voice) ในเครื่อง กรุณาติดตั้ง Thai Speech Pack ในระบบปฏิบัติการ';
+          const warnMsg = messagesRef.current.noThaiVoice;
           setError(warnMsg);
           onErrorRef.current?.(warnMsg);
           return;

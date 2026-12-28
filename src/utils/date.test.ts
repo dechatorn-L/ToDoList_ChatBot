@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isOverdue, getTodayString, formatDueDate } from './date';
+import { addDays, isOverdue, getTodayString, formatDueDate } from './date';
 
 describe('Date Utilities (Ticket 03)', () => {
   it('identifies overdue tasks correctly', () => {
@@ -18,5 +18,9 @@ describe('Date Utilities (Ticket 03)', () => {
     const today = getTodayString();
     expect(formatDueDate(today)).toBe('Today');
     expect(formatDueDate('2020-01-15')).toBe('Jan 15, 2020');
+    expect(formatDueDate(addDays(today, 1))).toBe('Tomorrow');
+    expect(formatDueDate(addDays(today, -1))).toBe('Yesterday');
+    expect(formatDueDate(addDays(today, 3))).toMatch(/day$/);
+    expect(formatDueDate(addDays(today, 30))).toMatch(/^[A-Z][a-z]{2} \d{1,2}$/);
   });
 });

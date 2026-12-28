@@ -328,4 +328,31 @@ describe('ChatDrawer', () => {
 
     expect(mockSpeechSynthesis.cancel).toHaveBeenCalled();
   });
+
+  it('stays silent when the reply arrives after the chat was closed', async () => {
+    let reply: (value: unknown) => void = () => {};
+    global.fetch = vi.fn().mockReturnValue(new Promise((resolve) => (reply = resolve)));
+    const onLoadingChange = vi.fn();
+    const drawer = (isOpen: boolean) => (
+      <ChatDrawer
+        isOpen={isOpen}
+        onClose={vi.fn()}
+        tasks={mockTasks}
+        settings={{ ...mockSettings, voiceMuted: false }}
+        handlers={mockHandlers}
+        onOpenSettings={vi.fn()}
+        onLoadingChange={onLoadingChange}
+      />
+    );
+    const { rerender } = render(drawer(true));
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Hello' } });
+    fireEvent.click(screen.getByRole('button', { name: /send message/i }));
+    rerender(drawer(false));
+    reply({
+      ok: true,
+      json: async () => ({ candidates: [{ content: { parts: [{ text: 'Late answer' }] } }] }),
+    });
+    await waitFor(() => expect(onLoadingChange).toHaveBeenLastCalledWith(false));
+    expect(mockSpeechSynthesis.speak).not.toHaveBeenCalled();
+  });
 });

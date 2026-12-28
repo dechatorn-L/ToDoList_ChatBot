@@ -213,4 +213,43 @@ describe('aiDispatcher', () => {
     expect(result.reply).toContain('API key is missing');
     expect(result.performedActions).toHaveLength(0);
   });
+
+  it('drops values outside the schema instead of storing them', () => {
+    const handlers = {
+      createTask: vi.fn(),
+      updateTask: vi.fn(),
+      deleteTask: vi.fn(),
+      clearCompleted: vi.fn(),
+    };
+    executeToolCall('create_task', { title: 'A', priority: 'urgent', dueDate: 'tomorrow' }, handlers);
+    expect(handlers.createTask).toHaveBeenCalledWith('A', undefined, undefined);
+
+    executeToolCall('create_task', { title: 'B', dueDate: '2026-02-31' }, handlers);
+    expect(handlers.createTask).toHaveBeenLastCalledWith('B', undefined, undefined);
+
+    executeToolCall('create_task', {}, handlers);
+    expect(handlers.createTask).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    [400, 'API key not valid. Please pass a valid API key.', 'API key ใช้ไม่ได้'],
+    [429, 'Resource exhausted', 'ใช้งานครบโควตาแล้ว'],
+    [404, 'model not found', 'โมเดลนี้ใช้ไม่ได้'],
+  ])('explains a %i from the provider in the interface language', async (status, message, text) => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: false,
+      status,
+      json: async () => ({ error: { message } }),
+    } as Response);
+    const result = await sendChatMessage(
+      [{ role: 'user', content: 'hi' }],
+      [],
+      { provider: 'gemini', geminiKey: 'k' },
+      { createTask: vi.fn(), updateTask: vi.fn(), deleteTask: vi.fn(), clearCompleted: vi.fn() },
+      'th'
+    );
+    expect(result.failed).toBe(true);
+    expect(result.reply).toContain(text);
+    expect(result.reply).toContain(message);
+  });
 });

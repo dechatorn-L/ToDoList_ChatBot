@@ -1,5 +1,5 @@
 import { renderHook, act } from '@testing-library/react';
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { useTasks } from './useTasks';
 
 describe('useTasks Hook (Seam 1: Task State & LocalStorage)', () => {
@@ -155,5 +155,23 @@ describe('useTasks Hook (Seam 1: Task State & LocalStorage)', () => {
     const updatedTask = result.current.tasks.find((t) => t.title === 'Tax deadline')!;
     expect(updatedTask.dueDate).toBe('2026-04-30');
   });
-});
 
+  it('restores deleted tasks to their original position', () => {
+    const { result } = renderHook(() => useTasks());
+    const now = vi.spyOn(Date, 'now');
+    ['first', 'second', 'third'].forEach((title, i) => {
+      now.mockReturnValue(1000 + i);
+      act(() => result.current.addTask(title));
+    });
+    now.mockRestore();
+
+    const removed = result.current.tasks[1];
+    act(() => result.current.deleteTask(removed.id));
+    act(() => result.current.restoreTasks([removed]));
+    expect(result.current.tasks.map((t) => t.title)).toEqual(['third', 'second', 'first']);
+
+    // Restoring something still on the list must not duplicate it.
+    act(() => result.current.restoreTasks([removed]));
+    expect(result.current.tasks).toHaveLength(3);
+  });
+});
